@@ -148,7 +148,6 @@ and decoded by upgrade compatibility tests.
   documented redeploy — is supplied with the change, per Rules 2 and 6 above.
 
 ## Consequences
-=======
 
 - Reviewers can approve additive-key PRs without requiring a migration test.
 - Breaking changes are blocked from merging until a migration path or explicit redeploy note exists.

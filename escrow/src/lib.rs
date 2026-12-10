@@ -1545,7 +1545,6 @@ fn classify_escrow_status(status: u32) -> EscrowStatus {
 /// though no active caller references it yet, so the predicate stays in sync with status enum.
 #[allow(dead_code)]
 #[inline(always)]
-#[allow(dead_code)]
 pub(crate) fn is_pre_settlement_status(status: u32) -> bool {
     matches!(status, 0 | 1)
 }
@@ -4008,7 +4007,6 @@ impl StarfundEscrow {
 
         env.storage().instance().set(&DataKey::Escrow, &escrow);
 
-        let has_maturity_lock = maturity != 0;
         EscrowInitialized {
             name: symbol_short!("escrow_ii"),
             escrow: Self::get_escrow(env.clone()),
@@ -4198,7 +4196,7 @@ impl StarfundEscrow {
         );
 
         // env.clone(): env is used again after this call for treasury/token reads and publish.
-        let mut escrow = Self::get_escrow(env.clone());
+        let escrow = Self::get_escrow(env.clone());
         ensure(
             &env,
             is_terminal_status(escrow.status),
@@ -4464,18 +4462,6 @@ impl StarfundEscrow {
         }
         .publish(&env);
 
-        escrow
-    }
-
-    /// Load the current escrow and require payer authorization in one step.
-    #[allow(dead_code)]
-    fn load_escrow_require_payer(env: &Env) -> InvoiceEscrow {
-        let escrow: InvoiceEscrow = env
-            .storage()
-            .instance()
-            .get(&DataKey::Escrow)
-            .unwrap_or_else(|| fail(env, EscrowError::EscrowNotInitialized));
-        escrow.payer.require_auth();
         escrow
     }
 
@@ -7430,17 +7416,6 @@ impl StarfundEscrow {
         let escrow = Self::load_escrow_require_admin(&env);
         Self::consume_admin_nonce(&env, expected_nonce);
 
-        // We can reuse the existing EscrowNotOpenForFunding or similar open check.
-        // Or if there's a specific one, we use it. For now EscrowNotOpenForFunding is safe,
-        // or just rely on escrow.status == 0 since that's what the prompt implies.
-        // Actually, reusing EscrowError::EscrowNotOpenForFunding since CapLowerNotOpen is specific to lower.
-        // But wait, the issue said "parallel guards" and "open-state-only".
-        // Let's use EscrowError::EscrowNotOpenForFunding.
-        ensure(
-            &env,
-            escrow.status == 0,
-            EscrowError::EscrowNotOpenForFunding,
-        );
         require_funding_open(&env, escrow.status);
 
         let old_cap: Option<u32> = env
@@ -8839,12 +8814,6 @@ impl StarfundEscrow {
     /// Emits typed [`EscrowError`] codes for legal hold, missing contribution, unsettled escrow,
     /// or an unexpired commitment lock.
     pub fn claim_investor_payout(env: Env, investor: Address) {
-        // Operational pause gate (read-only), orthogonal to legal hold.
-        ensure(
-            &env,
-            !Self::paused_blocks(&env, PauseEntry::Claims),
-            EscrowError::PausedBlocksInvestorClaims,
-        );
         // Operational pause gate (read-only), before require_auth and orthogonal to legal hold.
         guard_not_paused(
             &env,
@@ -9019,40 +8988,6 @@ impl StarfundEscrow {
     /// # Authorization
     ///
     /// None — pure read; no auth required.
-    fn investor_payout_floor_and_remainder(
-        env: &Env,
-        investor: Address,
-        total_principal: i128,
-        base_yield_bps: i64,
-    ) -> (i128, i128) {
-        let contribution = Self::get_persistent_investor_contribution(env, investor.clone());
-        if contribution <= 0 {
-            return (0, 0);
-        }
-
-        let effective_yield_bps =
-            Self::get_persistent_investor_effective_yield(env, investor).unwrap_or(base_yield_bps);
-        let coupon = total_principal
-            .checked_mul(effective_yield_bps as i128)
-            .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow))
-            .checked_div(10_000)
-            .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow));
-        let investor_pool = total_principal
-            .checked_add(coupon)
-            .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow));
-        let numerator = contribution
-            .checked_mul(investor_pool)
-            .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow));
-        (
-            numerator
-                .checked_div(total_principal)
-                .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow)),
-            numerator
-                .checked_rem(total_principal)
-                .unwrap_or_else(|| fail(env, EscrowError::ComputePayoutArithmeticOverflow)),
-        )
-    }
-
     pub fn compute_investor_payout(env: Env, investor: Address) -> i128 {
         // Contribution fetch: returns 0 for non-participants without panicking.
         let contribution: i128 = Self::get_persistent_investor_contribution(&env, investor.clone());
@@ -9760,8 +9695,7 @@ impl StarfundEscrow {
             EscrowError::BumpTtlBatchTooLarge,
         );
 
-        let _escrow = Self::load_escrow_require_admin(&env);
-        let escrow = Self::get_escrow(env.clone());
+        let escrow = Self::load_escrow_require_admin(&env);
         let ttl = get_lifecycle_ttl(&escrow);
 
         for key in keys.iter() {
@@ -11382,9 +11316,9 @@ mod callback_diagnostics_tests {
     }
 }
 
-#[cfg(test)]
 // Legacy allowlist regression suite is stale relative to the current admin nonce API.
 // It is kept out of the default test build until the compatibility layer is refreshed.
+// #[cfg(test)]
 // mod test_allowlist_tests;
 
 // Legacy contract API regressions remain out of the default build until their

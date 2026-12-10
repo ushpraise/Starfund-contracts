@@ -5,20 +5,11 @@
 //! constructed via the shared `keys` module so that on-chain storage layout
 //! remains identical to the previous implementation.
 
-use soroban_sdk::{contracttype, Address, BytesN, Env, Symbol, Vec};
+use soroban_sdk::{Address, BytesN, Env, Vec};
 
 use crate::keys;
 use crate::types::{CallbackContext, CallbackStatus};
-use crate::{EscrowError, DataKey};
-
-/// Storage key namespace for callback nonces.
-pub const CALLBACK_NONCE_KEY: Symbol = Symbol::short("cb_nonce");
-
-/// Storage key namespace for callback contexts.
-pub const CALLBACK_CONTEXT_KEY: Symbol = Symbol::short("cb_ctx");
-
-/// Storage key namespace for callback consumption tracking.
-pub const CALLBACK_CONSUMED_KEY: Symbol = Symbol::short("cb_used");
+use crate::{DataKey, EscrowError};
 
 /// Returns the next callback nonce for the given escrow and increments the
 /// stored counter. The nonce is scoped per escrow id.
@@ -160,13 +151,20 @@ pub fn is_callback_consumed_for(env: Env, escrow_id: u64) -> bool {
 /// Internal helper used by maintenance entrypoints.
 pub fn pending_callback_ids(env: &Env) -> Vec<u64> {
     let key = DataKey::CallbackIndex;
-    env.storage().persistent().get(&key).unwrap_or(Vec::new(env))
+    env.storage()
+        .persistent()
+        .get(&key)
+        .unwrap_or(Vec::new(env))
 }
 
 /// Adds an escrow id to the pending callback index.
 pub fn index_pending_callback(env: &Env, escrow_id: u64) {
     let key = DataKey::CallbackIndex;
-    let mut ids: Vec<u64> = env.storage().persistent().get(&key).unwrap_or(Vec::new(env));
+    let mut ids: Vec<u64> = env
+        .storage()
+        .persistent()
+        .get(&key)
+        .unwrap_or(Vec::new(env));
     if !ids.contains(escrow_id) {
         ids.push_back(escrow_id);
         env.storage().persistent().set(&key, &ids);
@@ -176,7 +174,11 @@ pub fn index_pending_callback(env: &Env, escrow_id: u64) {
 /// Removes an escrow id from the pending callback index.
 pub fn unindex_pending_callback(env: &Env, escrow_id: u64) {
     let key = DataKey::CallbackIndex;
-    let ids: Vec<u64> = env.storage().persistent().get(&key).unwrap_or(Vec::new(env));
+    let ids: Vec<u64> = env
+        .storage()
+        .persistent()
+        .get(&key)
+        .unwrap_or(Vec::new(env));
     let mut filtered: Vec<u64> = Vec::new(env);
     for id in ids.iter() {
         if id != escrow_id {

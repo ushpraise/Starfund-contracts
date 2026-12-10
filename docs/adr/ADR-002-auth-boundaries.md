@@ -55,7 +55,6 @@ The shared policy lives in a single helper so new governance entrypoints cannot 
 - Role separation (admin/SME/treasury distinct, escrow not a beneficiary) holds for the lifetime of the escrow, not just at `init`; rotations cannot collapse roles onto one key.
 - A pending admin that conflicts with a role changed after nomination is rejected at acceptance rather than promoted, so a nomination cannot be used to bypass the separation policy.
 - Permissionless `recover_admin` cleanup cannot advance the governance nonce, so an unrelated caller cannot invalidate a prepared authenticated administrative action; key-loss recovery of expired proposals remains available.
-======= 
 
 ## Rejected alternatives
 

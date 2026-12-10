@@ -764,7 +764,6 @@ including gaps left by consumed callbacks.
 ---
 
 ## 9. Version compatibility matrix
-=======
 
 | WASM version (SCHEMA_VERSION) | Can read data from | Notes |
 |-------------------------------|-------------------|-------|
