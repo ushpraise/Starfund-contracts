@@ -9030,23 +9030,22 @@ impl StarfundEscrow {
     /// Solvency invariant:
     ///
     /// ```text
-    /// get_settlement_pool() = Σ_i base_payout_i + floor(Σ_i remainder_i / total_principal)
-    /// Σ_i compute_investor_payout(i) = get_settlement_pool()
+    /// get_settlement_pool() = Σ_i compute_investor_payout(i)
     /// ```
-    ///
-    /// The sum is the total rational liability rounded down once, with aggregate remainder units
-    /// assigned by descending remainder and funding order as the tie-break.
     ///
     /// # Rounding
     ///
-    /// Each investor starts with a truncating floor payout; the aggregate remainder is then
-    /// assigned to the largest fractional remainders:
+    /// Each investor's payout is calculated independently using [`calculate_investor_payout`]
+    /// with integer truncation toward zero:
     ///
     /// ```text
     /// settle_pool_i = total_principal + floor(total_principal × effective_yield_bps_i / 10_000)
-    /// base_i        = floor(contribution_i × settle_pool_i / total_principal)
-    /// payout_i      = base_i + largest_remainder_adjustment_i
+    /// payout_i      = floor(contribution_i × settle_pool_i / total_principal)
     /// ```
+    ///
+    /// Summing `payout_i` across all recorded investors guarantees that
+    /// `get_settlement_pool()` matches `Σ_i compute_investor_payout(i)` exactly for both
+    /// tiered and untiered escrows.
     ///
     /// # Base-yield pool vs. tier-weighted pool
     ///
@@ -9059,7 +9058,7 @@ impl StarfundEscrow {
     /// - `0` when `total_principal <= 0` (degenerate snapshot).
     /// - The base-yield pool when no investor is recorded in [`DataKey::InvestorIndex`]
     ///   (defensive fallback; a funded escrow always records at least one investor).
-    /// - The aggregate liability rounded down once, otherwise.
+    /// - The exact sum of `compute_investor_payout(i)` across all recorded investors, otherwise.
     ///
     /// # Cost
     ///
@@ -9121,8 +9120,7 @@ impl StarfundEscrow {
                 .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow));
         }
 
-        let mut total_base_payouts: i128 = 0;
-        let mut total_remainders: i128 = 0;
+        let mut total_liability: i128 = 0;
         for i in 0..index.len() {
             let investor = index.get(i).unwrap();
 
@@ -9146,9 +9144,7 @@ impl StarfundEscrow {
                 .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow));
         }
 
-        total_base_payouts
-            .checked_add(total_remainders / total_principal)
-            .unwrap_or_else(|| fail(&env, EscrowError::ComputePayoutArithmeticOverflow))
+        total_liability
     }
 
     /// Admin-only setter for the invoice maturity timestamp.
