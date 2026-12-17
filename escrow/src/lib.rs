@@ -208,7 +208,9 @@ mod keys;
 mod fixtures;
 
 #[cfg(any(test, feature = "testutils"))]
-pub use fixtures::{DefaultMockToken, MOCK_TOKEN_DEFAULT_BALANCE};
+pub use fixtures::{
+    register_mock_token_if_needed, DefaultMockToken, MOCK_TOKEN_DEFAULT_BALANCE,
+};
 
 /// Compatibility defaults for older allowlist-limit tests and admin helpers.
 pub const DEFAULT_ALLOWLIST_LIMIT: u32 = 100;
