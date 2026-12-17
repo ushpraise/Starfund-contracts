@@ -1797,6 +1797,16 @@ pub enum DataKey {
     ///
     /// **Additive key (ADR-007):** appended to preserve existing key discriminants.
     InvestorTotalDeposited(Address),
+    /// Per-investor original lock duration (seconds) selected on the first deposit.
+    /// **Persistent** storage. Absent ⇒ `0` (no lock commitment).
+    ///
+    /// **Additive key (ADR-007):** appended to preserve existing key discriminants.
+    InvestorCommittedLockSecs(Address),
+    /// Instance-storage batch of SME collateral commitments from the most recent
+    /// [`StarfundEscrow::record_sme_collateral_commitment_batch`] call. Absent ⇒ empty batch.
+    ///
+    /// **Additive key (ADR-007):** appended to preserve existing key discriminants.
+    SmeCollateralCommitmentBatch,
 }
 
 // --- Data types ---
