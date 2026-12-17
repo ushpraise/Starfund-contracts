@@ -10775,12 +10775,13 @@ impl StarfundEscrow {
     /// Diagnostic classification of an investor's claim marker
     /// (`DataKey::InvestorClaimed`) for operator runbooks.
     ///
-    /// A fresh investor without a claim marker is reported as
-    /// [`InvestorKeyState::AbsentOptional`] — never as proven expired. When the
-    /// key is absent but archival state cannot be confirmed from ledger evidence
-    /// the result is [`InvestorKeyState::UnknownArchival`]. Only when the caller
-    /// supplies ledger evidence (`archival_confirmed = true`) is the key reported
-    /// as [`InvestorKeyState::ConfirmedExpired`].
+    /// When the claim marker exists in persistent storage, the function returns
+    /// [`InvestorKeyState::Present`]. When the key is absent and archival state
+    /// cannot be confirmed from ledger evidence (`archival_confirmed = false`),
+    /// the result is [`InvestorKeyState::UnknownArchival`] — never proven
+    /// expired. Only when the key is absent and the caller supplies ledger
+    /// evidence (`archival_confirmed = true`) is the key reported as
+    /// [`InvestorKeyState::ConfirmedExpired`].
     ///
     /// This is a pure read: no authorization, no storage writes.
     pub fn classify_investor_claim_key(
@@ -10790,8 +10791,7 @@ impl StarfundEscrow {
     ) -> InvestorKeyState {
         let key = DataKey::InvestorClaimed(investor);
         if env.storage().persistent().has(&key) {
-            // Present: the key exists, so it is neither absent nor expired.
-            return InvestorKeyState::AbsentOptional;
+            return InvestorKeyState::Present;
         }
         if archival_confirmed {
             InvestorKeyState::ConfirmedExpired
@@ -10855,9 +10855,10 @@ pub const MAX_CALLBACK_PAGE_LIMIT: u32 = 50;
 
 /// Classification of an investor storage key for operator diagnostics.
 ///
-/// Distinguishes a key that was **never created** (optional key absence) from a
-/// key whose archival state cannot be confirmed from ledger evidence, and from a
-/// key that is **proven** expired by ledger evidence.
+/// Distinguishes a key that is **present** in persistent storage, a key that was
+/// **never created** (optional key absence), a key whose archival state cannot be
+/// confirmed from ledger evidence, and a key that is **proven** expired by ledger
+/// evidence.
 #[contracttype]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvestorKeyState {
@@ -10869,6 +10870,8 @@ pub enum InvestorKeyState {
     UnknownArchival,
     /// The key is absent **and** ledger evidence confirms archival/expiry.
     ConfirmedExpired,
+    /// The key exists in persistent storage.
+    Present,
 }
 
 /// Read-only view of the active payer recovery proposal returned by
@@ -11136,6 +11139,8 @@ mod callback_diagnostics_tests {
                 false,
             );
             assert_eq!(state, InvestorKeyState::UnknownArchival);
+            assert_ne!(state, InvestorKeyState::ConfirmedExpired);
+            assert_ne!(state, InvestorKeyState::Present);
         });
     }
 
@@ -11147,12 +11152,19 @@ mod callback_diagnostics_tests {
             env.storage()
                 .persistent()
                 .set(&DataKey::InvestorClaimed(investor.clone()), &true);
-            let state = StarfundEscrow::classify_investor_claim_key(
+            let state_unconfirmed = StarfundEscrow::classify_investor_claim_key(
                 env.clone(),
-                investor,
+                investor.clone(),
                 false,
             );
-            assert_eq!(state, InvestorKeyState::AbsentOptional);
+            assert_eq!(state_unconfirmed, InvestorKeyState::Present);
+
+            let state_confirmed = StarfundEscrow::classify_investor_claim_key(
+                env.clone(),
+                investor,
+                true,
+            );
+            assert_eq!(state_confirmed, InvestorKeyState::Present);
         });
     }
 
@@ -11161,12 +11173,19 @@ mod callback_diagnostics_tests {
         let env = Env::default();
         with_contract(&env, |_| {
             let investor = Address::generate(&env);
-            let state = StarfundEscrow::classify_investor_claim_key(
+            let without_evidence = StarfundEscrow::classify_investor_claim_key(
+                env.clone(),
+                investor.clone(),
+                false,
+            );
+            assert_eq!(without_evidence, InvestorKeyState::UnknownArchival);
+
+            let with_evidence = StarfundEscrow::classify_investor_claim_key(
                 env.clone(),
                 investor,
                 true,
             );
-            assert_eq!(state, InvestorKeyState::ConfirmedExpired);
+            assert_eq!(with_evidence, InvestorKeyState::ConfirmedExpired);
         });
     }
 
