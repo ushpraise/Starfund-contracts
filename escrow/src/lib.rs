@@ -5110,7 +5110,7 @@ impl StarfundEscrow {
     ///   account has no recorded deposit history.
     ///
     /// Pure read: no auth, no storage writes.
-    pub fn get_total_deposited_with_provenance(env: Env, investor: Address) -> DepositTotalView {
+    pub fn get_deposit_total_view(env: Env, investor: Address) -> DepositTotalView {
         let total_key = keys::investor_total_deposited(investor.clone());
         if let Some(total) = env.storage().persistent().get::<_, i128>(&total_key) {
             return DepositTotalView {
@@ -10925,7 +10925,7 @@ pub struct ReconciliationView {
 }
 
 /// Provenance of the cumulative total returned by
-/// [`StarfundEscrow::get_total_deposited_with_provenance`].
+/// [`StarfundEscrow::get_deposit_total_view`].
 #[contracttype]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DepositTotalProvenance {
@@ -10938,7 +10938,7 @@ pub enum DepositTotalProvenance {
     Unknown = 2,
 }
 
-/// Read-only view returned by [`StarfundEscrow::get_total_deposited_with_provenance`].
+/// Read-only view returned by [`StarfundEscrow::get_deposit_total_view`].
 ///
 /// Carries the same numeric `total` as [`StarfundEscrow::get_total_deposited`] plus
 /// the [`DepositTotalProvenance`] that explains how it was derived.
@@ -11334,3 +11334,47 @@ mod callback_diagnostics_tests {
 // registration scaffolding) now live in `escrow/src/fixtures.rs` behind an explicit
 // `cfg(any(test, feature = "testutils"))` boundary so production WASM excludes them.
 // See issue #387.
+
+#[cfg(test)]
+mod deposit_total_view_tests {
+    use super::*;
+    use soroban_sdk::testutils::Address as _;
+
+    fn with_contract<R>(env: &Env, f: impl FnOnce(&Address) -> R) -> R {
+        let contract_id = env.register(StarfundEscrow, ());
+        env.as_contract(&contract_id, || f(&contract_id))
+    }
+
+    #[test]
+    fn get_deposit_total_view_returns_all_provenance_variants() {
+        let env = Env::default();
+        with_contract(&env, |_| {
+            let recorded = Address::generate(&env);
+            let fallback = Address::generate(&env);
+            let unknown = Address::generate(&env);
+
+            env.storage()
+                .persistent()
+                .set(&keys::investor_total_deposited(recorded.clone()), &2_500i128);
+            env.storage()
+                .persistent()
+                .set(&keys::investor_contribution(recorded.clone()), &1_000i128);
+
+            env.storage()
+                .persistent()
+                .set(&keys::investor_contribution(fallback.clone()), &1_000i128);
+
+            let recorded_view = StarfundEscrow::get_deposit_total_view(env.clone(), recorded);
+            assert_eq!(recorded_view.total, 2_500i128);
+            assert_eq!(recorded_view.provenance, DepositTotalProvenance::Recorded);
+
+            let fallback_view = StarfundEscrow::get_deposit_total_view(env.clone(), fallback);
+            assert_eq!(fallback_view.total, 1_000i128);
+            assert_eq!(fallback_view.provenance, DepositTotalProvenance::Fallback);
+
+            let unknown_view = StarfundEscrow::get_deposit_total_view(env.clone(), unknown);
+            assert_eq!(unknown_view.total, 0i128);
+            assert_eq!(unknown_view.provenance, DepositTotalProvenance::Unknown);
+        });
+    }
+}
