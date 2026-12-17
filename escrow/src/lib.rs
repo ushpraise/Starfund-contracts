@@ -1213,7 +1213,7 @@ pub enum EscrowError {
     /// A dispute has already been opened and is still active.
     DisputeAlreadyOpen = 250,
     /// No dispute is active for this escrow.
-    DisputeNotOpen = 285,
+    DisputeNotOpen = 310,
 
     /// [`StarfundEscrow::execute_callback`] called from an origin address different from the registered origin context.
     CallbackWrongOrigin = 286,
@@ -1273,9 +1273,9 @@ pub enum EscrowError {
     /// [`StarfundEscrow::unfund`] would leave a non-zero residual contribution below
     /// the configured `min_contribution_floor`.  Either unfund the full remaining
     /// contribution or keep the residual at or above the floor.
-    ResidualContributionBelowFloor = 268,
+    ResidualContributionBelowFloor = 305,
     /// [`StarfundEscrow::init`] assigned the same address to two or more distinct roles.
-    RoleAddressesMustBeDistinct = 268,
+    RoleAddressesMustBeDistinct = 306,
     /// [`StarfundEscrow::partial_settle`] called while `funded_amount == 0`.
     ///
     /// Closing funding early on an escrow with no investor contributions would write a
@@ -1284,13 +1284,109 @@ pub enum EscrowError {
     /// [`StarfundEscrow::compute_investor_payout`]. Reject at the transition instead.
     PartialSettleNoFunds = 209,
     /// [`StarfundEscrow::init`] configured token decimals above the supported maximum of 18.
-    FundingTokenDecimalsOutOfRange = 268,
+    FundingTokenDecimalsOutOfRange = 307,
     /// [`StarfundEscrow::init`] used the escrow contract address as the token or recipient.
     InitAddressIsContract = 269,
     /// [`StarfundEscrow::init`] configured `max_per_investor` above the funding target.
-    MaxPerInvestorExceedsAmount = 270,
+    MaxPerInvestorExceedsAmount = 308,
     /// [`StarfundEscrow::init`] configured `min_contribution` above `max_per_investor`.
-    MinContributionExceedsMaxPerInvestor = 271,
+    MinContributionExceedsMaxPerInvestor = 309,
+    /// [`StarfundEscrow::init`] assigned the admin address to the SME role.
+    AdminEqualsSme = 311,
+    /// [`StarfundEscrow::init`] assigned the admin address to the treasury role.
+    AdminEqualsTreasury = 312,
+    /// Proposed admin handover validity window exceeds the maximum supported duration.
+    AdminProposalValidityTooLong = 313,
+    /// Proposed admin handover validity window is shorter than the minimum supported duration.
+    AdminProposalValidityTooShort = 314,
+    /// Initialization attempted on an already initialized contract instance.
+    AlreadyInitialized = 315,
+    /// Callback execution attempted on a callback that was already consumed.
+    CallbackAlreadyConsumed = 316,
+    /// Callback registration attempted when a pending callback is already registered.
+    CallbackAlreadyRegistered = 317,
+    /// Callback execution attempted on a callback that has been cancelled.
+    CallbackCancelled = 318,
+    /// Callback registration or execution supplied an invalid origin address.
+    CallbackInvalidOrigin = 319,
+    /// Callback registration or execution attempted on a terminal escrow.
+    CallbackOnTerminalEscrow = 320,
+    /// [`StarfundEscrow::release`] blocked while a dispute is active.
+    DisputeBlocksRelease = 321,
+    /// Dispute lifecycle call rejected because the escrow is already in a terminal state.
+    DisputeEscrowTerminated = 322,
+    /// Dispute resolution was rejected by validation or policy checks.
+    DisputeResolutionRejected = 323,
+    /// Arithmetic overflow while computing protocol or settlement fees.
+    FeeOverflow = 324,
+    /// [`StarfundEscrow::extend_funding_deadline`] did not strictly extend the deadline.
+    FundingDeadlineNotExtended = 325,
+    /// Funding token decimal configuration does not match the token contract's decimals.
+    FundingTokenDecimalsMismatch = 326,
+    /// Maturity horizon update did not strictly lower the configured horizon.
+    HorizonNotLowered = 327,
+    /// Fee basis-points or fee amount parameter is invalid.
+    InvalidFee = 328,
+    /// Protocol fee rate is outside the allowed basis-points range.
+    InvalidFeeRate = 329,
+    /// Contract upgrade supplied an invalid or zero WASM hash.
+    InvalidWasmHash = 330,
+    /// Attestation mutation blocked while a legal hold is active.
+    LegalHoldBlocksAttestations = 331,
+    /// Contract migration blocked while a legal hold is active.
+    LegalHoldBlocksMigrate = 332,
+    /// Partial settlement blocked while a legal hold is active.
+    LegalHoldBlocksPartialSettle = 333,
+    /// Principal release blocked while a legal hold is active.
+    LegalHoldBlocksRelease = 334,
+    /// Contract upgrade blocked while a legal hold is active.
+    LegalHoldBlocksUpgrade = 335,
+    /// [`StarfundEscrow::set_legal_hold`] requested a state identical to the current hold flag.
+    LegalHoldStateUnchanged = 336,
+    /// Payer rotation or recovery proposed the same address as the current payer.
+    NewPayerSameAsCurrent = 337,
+    /// Caller lacks required authorization for the invoked operation.
+    NotAuthorized = 338,
+    /// Generic checked arithmetic overflow in escrow or fee computation.
+    Overflow = 339,
+    /// [`StarfundEscrow::partial_settle`] called when the escrow is not in open status.
+    PartialSettleNotOpen = 340,
+    /// Caller is neither the configured SME nor Admin for [`StarfundEscrow::partial_settle`].
+    PartialSettleUnauthorizedCaller = 341,
+    /// Contract migration blocked while operational pause is active.
+    PauseBlocksMigrate = 342,
+    /// Contract upgrade blocked while operational pause is active.
+    PauseBlocksUpgrade = 343,
+    /// Attestation mutation blocked while operational pause is active.
+    PausedBlocksAttestations = 344,
+    /// [`StarfundEscrow::cancel_funding`] blocked while operational pause is active.
+    PausedBlocksCancelFunding = 345,
+    /// [`StarfundEscrow::release`] blocked while operational pause is active.
+    PausedBlocksRelease = 346,
+    /// Pause state mutation failed because the supplied scope does not match the active pause scope.
+    PauseScopeMismatch = 347,
+    /// Proposed successor admin cannot be the escrow contract's own address.
+    ProposedAdminIsContractAddress = 348,
+    /// Protocol fee update attempted when the escrow is no longer in open status.
+    ProtocolFeeUpdateNotOpen = 349,
+    /// Admin recovery reason string exceeds the maximum permitted length.
+    RecoverAdminReasonTooLong = 350,
+    /// [`StarfundEscrow::release`] called with a non-positive release amount.
+    ReleaseAmountNotPositive = 351,
+    /// [`StarfundEscrow::release`] requested more than the remaining unreleased principal.
+    ReleaseExceedsRemaining = 352,
+    /// [`StarfundEscrow::release`] called when the escrow is not in funded status.
+    ReleaseNotFunded = 353,
+    /// [`StarfundEscrow::init`] assigned the SME address to the treasury role.
+    SmeEqualsTreasury = 354,
+    /// Callback registration rejected because [`MAX_PENDING_CALLBACKS`] are already pending.
+    TooManyPendingCallbacks = 355,
+    /// Caller is not authorized to invoke this entrypoint.
+    Unauthorized = 356,
+    /// [`StarfundEscrow::unfund`] called with a non-positive amount.
+    UnfundAmountNotPositive = 357,
+    /// Yield rate update attempted after funding has already closed.
+    YieldBpsUpdateFunded = 358,
 }
 
 #[inline(always)]
@@ -11334,3 +11430,81 @@ mod callback_diagnostics_tests {
 // registration scaffolding) now live in `escrow/src/fixtures.rs` behind an explicit
 // `cfg(any(test, feature = "testutils"))` boundary so production WASM excludes them.
 // See issue #387.
+
+#[cfg(test)]
+mod escrow_error_uniqueness_tests {
+    use super::EscrowError;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn escrow_error_reconciled_discriminants_are_unique() {
+        let variants = [
+            EscrowError::MaxUniqueInvestorsExceedsSupported,
+            EscrowError::PerInvestorCapExceedsFundingTarget,
+            EscrowError::PerInvestorCapBelowMinContributionFloor,
+            EscrowError::HorizonNotRaised,
+            EscrowError::ResidualContributionBelowFloor,
+            EscrowError::RoleAddressesMustBeDistinct,
+            EscrowError::FundingTokenDecimalsOutOfRange,
+            EscrowError::MaxPerInvestorExceedsAmount,
+            EscrowError::MinContributionExceedsMaxPerInvestor,
+            EscrowError::DisputeNotOpen,
+            EscrowError::AdminEqualsSme,
+            EscrowError::AdminEqualsTreasury,
+            EscrowError::AdminProposalValidityTooLong,
+            EscrowError::AdminProposalValidityTooShort,
+            EscrowError::AlreadyInitialized,
+            EscrowError::CallbackAlreadyConsumed,
+            EscrowError::CallbackAlreadyRegistered,
+            EscrowError::CallbackCancelled,
+            EscrowError::CallbackInvalidOrigin,
+            EscrowError::CallbackOnTerminalEscrow,
+            EscrowError::DisputeBlocksRelease,
+            EscrowError::DisputeEscrowTerminated,
+            EscrowError::DisputeResolutionRejected,
+            EscrowError::FeeOverflow,
+            EscrowError::FundingDeadlineNotExtended,
+            EscrowError::FundingTokenDecimalsMismatch,
+            EscrowError::HorizonNotLowered,
+            EscrowError::InvalidFee,
+            EscrowError::InvalidFeeRate,
+            EscrowError::InvalidWasmHash,
+            EscrowError::LegalHoldBlocksAttestations,
+            EscrowError::LegalHoldBlocksMigrate,
+            EscrowError::LegalHoldBlocksPartialSettle,
+            EscrowError::LegalHoldBlocksRelease,
+            EscrowError::LegalHoldBlocksUpgrade,
+            EscrowError::LegalHoldStateUnchanged,
+            EscrowError::NewPayerSameAsCurrent,
+            EscrowError::NotAuthorized,
+            EscrowError::Overflow,
+            EscrowError::PartialSettleNotOpen,
+            EscrowError::PartialSettleUnauthorizedCaller,
+            EscrowError::PauseBlocksMigrate,
+            EscrowError::PauseBlocksUpgrade,
+            EscrowError::PausedBlocksAttestations,
+            EscrowError::PausedBlocksCancelFunding,
+            EscrowError::PausedBlocksRelease,
+            EscrowError::PauseScopeMismatch,
+            EscrowError::ProposedAdminIsContractAddress,
+            EscrowError::ProtocolFeeUpdateNotOpen,
+            EscrowError::RecoverAdminReasonTooLong,
+            EscrowError::ReleaseAmountNotPositive,
+            EscrowError::ReleaseExceedsRemaining,
+            EscrowError::ReleaseNotFunded,
+            EscrowError::SmeEqualsTreasury,
+            EscrowError::TooManyPendingCallbacks,
+            EscrowError::Unauthorized,
+            EscrowError::UnfundAmountNotPositive,
+            EscrowError::YieldBpsUpdateFunded,
+        ];
+        let mut seen = BTreeSet::new();
+        for variant in variants {
+            let code = variant as u32;
+            assert!(
+                seen.insert(code),
+                "duplicate EscrowError discriminant {code} for {variant:?}"
+            );
+        }
+    }
+}
