@@ -1291,6 +1291,9 @@ pub enum EscrowError {
     MaxPerInvestorExceedsAmount = 270,
     /// [`StarfundEscrow::init`] configured `min_contribution` above `max_per_investor`.
     MinContributionExceedsMaxPerInvestor = 271,
+    /// [`StarfundEscrow::propose_admin`] or [`StarfundEscrow::accept_admin`] rejected the
+    /// escrow contract's own address as an admin candidate.
+    ProposedAdminIsContractAddress = 305,
 }
 
 #[inline(always)]
@@ -4491,6 +4494,41 @@ impl StarfundEscrow {
             .unwrap_or_else(|| fail(env, EscrowError::EscrowNotInitialized));
         escrow.sme_address.require_auth();
         escrow
+    }
+
+    /// Validate that a proposed or accepting admin candidate does not collide with
+    /// the escrow contract's own address or any distinct operational role
+    /// (`sme_address`, `payer`, or [`DataKey::Treasury`]).
+    ///
+    /// Shared by [`StarfundEscrow::propose_admin`] and [`StarfundEscrow::accept_admin`]
+    /// so role separation enforced at `init` holds across two-step admin handovers and
+    /// intervening role rotations.
+    fn ensure_admin_candidate_distinct_from_roles(
+        env: &Env,
+        escrow: &InvoiceEscrow,
+        candidate: &Address,
+    ) {
+        ensure(
+            env,
+            *candidate != env.current_contract_address(),
+            EscrowError::ProposedAdminIsContractAddress,
+        );
+        ensure(
+            env,
+            *candidate != escrow.sme_address && *candidate != escrow.payer,
+            EscrowError::RoleAddressesMustBeDistinct,
+        );
+        if let Some(treasury) = env
+            .storage()
+            .instance()
+            .get::<DataKey, Address>(&DataKey::Treasury)
+        {
+            ensure(
+                env,
+                *candidate != treasury,
+                EscrowError::RoleAddressesMustBeDistinct,
+            );
+        }
     }
 
     /// Validate and atomically consume the admin nonce for replay protection.
@@ -9739,12 +9777,12 @@ impl StarfundEscrow {
         // Prevent proposing the contract address itself as admin (issue #251)
         ensure(
             &env,
-            new_admin.clone() != Address::from_contract_id(&env),
+            new_admin != env.current_contract_address(),
             EscrowError::ProposedAdminIsContractAddress,
         );
 
         // Preserve the init-time role separation: the nominee must not collide with
-        // the current SME or treasury (issue #430).
+        // the current SME, payer, treasury, or contract address (issues #430, #490).
         Self::ensure_admin_candidate_distinct_from_roles(&env, &escrow, &new_admin);
 
         let previous_pending: Option<Address> =
@@ -9764,6 +9802,7 @@ impl StarfundEscrow {
             .publish(&env);
         }
 
+        let window = validity_window_secs.unwrap_or(DEFAULT_ADMIN_PROPOSAL_VALIDITY_SECS);
         let expiry = env
             .ledger()
             .timestamp()

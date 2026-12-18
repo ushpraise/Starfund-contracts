@@ -51,6 +51,7 @@ pub use test_utils::{
 mod dispute_release;
 mod allowlist_compaction_tests;
 mod claim_rollback_tests;
+mod admin_handover_roles_tests;
 
 // Storage XDR compatibility fixtures (issue #404).
 //
