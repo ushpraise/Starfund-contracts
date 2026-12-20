@@ -8866,6 +8866,19 @@ impl StarfundEscrow {
             payout,
         );
 
+        // Advance DistributedPrincipal by the gross payout so sweep_terminal_dust can enforce
+        // the liability floor: outstanding = settle_pool - distributed_principal.
+        // Each successful claim reduces outstanding by exactly the amount transferred.
+        let prev_distributed: i128 = env
+            .storage()
+            .instance()
+            .get(&DataKey::DistributedPrincipal)
+            .unwrap_or(0);
+        env.storage().instance().set(
+            &DataKey::DistributedPrincipal,
+            &prev_distributed.saturating_add(payout),
+        );
+
         // Populate event metadata from stored investor position (issue #432).
         let effective_yield_bps = Self::get_persistent_investor_effective_yield(&env, investor.clone())
             .map(|y| y as u32)
