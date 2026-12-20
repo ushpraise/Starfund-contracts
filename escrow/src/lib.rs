@@ -895,6 +895,8 @@ pub enum EscrowError {
     FundingBatchDuplicateInvestor = 84,
     /// [`StarfundEscrow::get_contributions`] exceeded [`MAX_INVESTOR_READ_BATCH`].
     ContributionReadBatchTooLarge = 203,
+    /// [`StarfundEscrow::get_claimable_payouts`] exceeded [`MAX_INVESTOR_READ_BATCH`].
+    ClaimableReadBatchTooLarge = 505,
     /// [`StarfundEscrow::update_funding_target`] received a non-positive target.
     TargetNotPositive = 86,
     /// [`StarfundEscrow::update_funding_target`] called while escrow is not open.
@@ -8933,6 +8935,37 @@ impl StarfundEscrow {
 
         // All gates passed: return the gross payout
         Self::compute_investor_payout(env, investor)
+    }
+
+    /// Bounded batch form of [`StarfundEscrow::get_claimable_payout`].
+    ///
+    /// Returns the net claimable amount for each address in `investors`, in the same order
+    /// as the input, so dashboards can read a page of investors in one call instead of one
+    /// RPC per investor. Each entry follows the exact gating rules of
+    /// [`StarfundEscrow::get_claimable_payout`] (`0` when any gate blocks a claim).
+    ///
+    /// # Errors
+    ///
+    /// Panics with [`EscrowError::ClaimableReadBatchTooLarge`] when `investors.len()`
+    /// exceeds [`MAX_INVESTOR_READ_BATCH`].
+    ///
+    /// # Authorization
+    ///
+    /// None — pure read; no auth required and no state mutation.
+    pub fn get_claimable_payouts(env: Env, investors: Vec<Address>) -> Vec<i128> {
+        let len = investors.len();
+        ensure(
+            &env,
+            len <= MAX_INVESTOR_READ_BATCH,
+            EscrowError::ClaimableReadBatchTooLarge,
+        );
+
+        let mut result = Vec::new(&env);
+        for i in 0..len {
+            let investor = investors.get(i).unwrap();
+            result.push_back(Self::get_claimable_payout(env.clone(), investor));
+        }
+        result
     }
 
     /// On-chain read-only pro-rata gross payout for `investor`.
