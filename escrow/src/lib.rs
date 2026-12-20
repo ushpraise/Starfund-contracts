@@ -2986,11 +2986,13 @@ pub struct SmeWithdrew {
     pub name: Symbol,
     #[topic]
     pub invoice_id: Symbol,
-    /// Net principal transferred to the SME `recipient` (`funded_amount - fee`).
+    /// Net principal transferred to the SME `recipient` (`gross - fee`).
     pub amount: i128,
     pub recipient: Address,
     /// Protocol fee routed to [`DataKey::Treasury`] (`0` when `protocol_fee_bps == 0`).
     pub fee: i128,
+    /// Gross principal withdrawn from escrow before the fee split (`amount + fee`).
+    pub gross: i128,
 }
 
 #[contractevent]
@@ -8778,6 +8780,7 @@ impl StarfundEscrow {
             amount: net,
             recipient: sme,
             fee,
+            gross: amount,
         }
         .publish(&env);
 
