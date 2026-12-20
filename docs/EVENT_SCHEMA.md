@@ -50,6 +50,16 @@ that need to detect breaking changes should pin to the deployed contract
 version and reconcile against this document, using the
 `(ledger, txHash, eventIndex)` cursor described in `docs/escrow-indexer.md`.
 
+`EVENT_SCHEMA_VERSION` history:
+
+- `2`: `invoice_id` is now a `#[topic]` (topic index 2) in `CollateralRecordedEvt`,
+  `TreasuryDustSwept`, `PrimaryAttestationBound`, `AttestationDigestAppended`,
+  `AttestationDigestRevoked`, `AttestationDigestUnrevoked`, `AllowlistEnabledChanged`,
+  `InvestorAllowlistChanged`, and `AdminProposalCleanedUp`. Previously these carried
+  `invoice_id` in the data payload only. Indexers that decoded those events by data
+  field must read `invoice_id` from topic 2 and may now filter on it.
+- `1`: initial event topic/data layout.
+
 ## Event Catalog
 
 The current contract defines 22 event structs.
