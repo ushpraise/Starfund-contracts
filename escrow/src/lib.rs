@@ -10304,6 +10304,10 @@ impl StarfundEscrow {
             &prev_distributed.saturating_add(amount),
         );
 
+        // Extend TTL for the contract instance and this investor's persistent refund keys so
+        // their state does not expire before or after the refund is recorded.
+        extend_ttl_for_activity(env, &escrow, Some(investor.clone()));
+
         let token_addr = Self::funding_token_or_fail(env);
         let this = env.current_contract_address();
 
