@@ -1031,6 +1031,8 @@ pub enum EscrowError {
     RefundBatchEmpty = 144,
     /// [`StarfundEscrow::refund_batch`] exceeded [`MAX_REFUND_BATCH`].
     RefundBatchTooLarge = 145,
+    /// [`StarfundEscrow::refund`] / [`StarfundEscrow::refund_batch`] blocked while a legal hold is active.
+    LegalHoldBlocksRefund = 154,
     /// [`StarfundEscrow::unfund_batch`] received an empty entries vector.
     UnfundBatchEmpty = 282,
     /// [`StarfundEscrow::unfund_batch`] exceeded [`MAX_UNFUND_BATCH`].
@@ -1122,6 +1124,8 @@ pub enum EscrowError {
     PausedBlocksInvestorClaims = 213,
     /// [`StarfundEscrow::set_paused`] attempted to clear a pause with a non-matching scope.
     PauseClearScopeMismatch = 214,
+    /// [`StarfundEscrow::refund`] / [`StarfundEscrow::refund_batch`] blocked while operational pause is active.
+    PausedBlocksRefund = 219,
 
     /// [`StarfundEscrow::init`] rejected `protocol_fee_bps` outside `0..=10_000`.
     ProtocolFeeBpsOutOfRange = 215,
@@ -10257,7 +10261,17 @@ impl StarfundEscrow {
     /// Emits typed [`EscrowError`] codes when the escrow is not cancelled, the investor has no
     /// refundable contribution, initialized token data is missing, or the refund transfer fails
     /// token-balance invariants.
+    ///
+    /// # Gate policy
+    /// Refunds are investor money-out flows, so they are gated like [`StarfundEscrow::claim_investor_payout`]:
+    /// - Operational pause ([`PauseEntry::Claims`]) → [`EscrowError::PausedBlocksRefund`]
+    /// - Compliance legal hold → [`EscrowError::LegalHoldBlocksRefund`]
+    /// - Active dispute → [`EscrowError::DisputeBlocksRefund`]
     pub fn refund(env: Env, investor: Address) {
+        // Operational pause and legal hold are checked before require_auth, mirroring
+        // claim_investor_payout, so a held escrow rejects refunds regardless of the caller.
+        guard_not_paused(&env, EscrowError::PausedBlocksRefund, PauseEntry::Claims);
+        guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksRefund);
         guard_not_disputed(&env, EscrowError::DisputeBlocksRefund);
         Self::refund_impl(&env, investor, false);
     }
@@ -10357,6 +10371,9 @@ impl StarfundEscrow {
             n <= MAX_REFUND_BATCH,
             EscrowError::RefundBatchTooLarge,
         );
+        // Same pause and legal-hold gates as refund(); checked once for the whole batch.
+        guard_not_paused(&env, EscrowError::PausedBlocksRefund, PauseEntry::Claims);
+        guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksRefund);
 
         for i in 0..n {
             let investor = investors.get(i).unwrap();

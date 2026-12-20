@@ -31,6 +31,8 @@ code/name summary only.
 | `LegalHoldBlocksWithdrawal` | 123 | A legal hold is active when `withdraw` is called. |
 | `WithdrawalNotFunded` | 124 | `withdraw` called before the escrow reached `Funded` status (1). |
 | `LegalHoldBlocksInvestorClaims` | 125 | A legal hold is active when `claim_investor_payout` is called. |
+| `LegalHoldBlocksRefund` | 154 | A legal hold is active when `refund` or `refund_batch` is called. |
+| `PausedBlocksRefund` | 219 | The operational pause (`Claims` family or `All` scope) is active when `refund` or `refund_batch` is called. |
 | `NoContributionToClaim` | 126 | `claim_investor_payout` called for an investor with zero recorded contribution. |
 | `InvestorClaimNotSettled` | 127 | `claim_investor_payout` called before the escrow reached `Settled` status (2). |
 | `InvestorCommitmentLockNotExpired` | 128 | `claim_investor_payout` called before the investor's tiered-commitment lock expires. |
