@@ -3903,6 +3903,11 @@ impl StarfundEscrow {
 
         if let Some(cap) = max_unique_investors {
             ensure(&env, cap > 0, EscrowError::MaxUniqueInvestorsNotPositive);
+            ensure(
+                &env,
+                cap <= SUPPORTED_MAX_UNIQUE_INVESTORS,
+                EscrowError::MaxUniqueInvestorsExceedsSupported,
+            );
         }
 
         let invoice_sym = validate_invoice_id_string(&env, &invoice_id);
