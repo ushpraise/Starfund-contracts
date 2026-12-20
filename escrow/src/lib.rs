@@ -2158,6 +2158,26 @@ pub struct SettlementReadiness {
     pub maturity_reached: bool,
     /// Single derived flag: `true` exactly when `settle` would succeed on the current ledger.
     pub ready_now: bool,
+    /// First gate blocking settlement in precedence order, or `None` when `ready_now` is `true`.
+    pub blocked_reason: Option<SettlementBlockedReason>,
+}
+
+/// Typed reason settlement is currently blocked, reported by
+/// [`SettlementReadiness::blocked_reason`]. Variants are listed in the precedence order that
+/// `settle` applies; only the first failing gate is reported.
+#[contracttype]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettlementBlockedReason {
+    /// Operational settlement pause is active ([`PauseEntry::Settlement`]).
+    SettlementPaused,
+    /// A legal/compliance hold is active.
+    LegalHold,
+    /// A dispute is active.
+    ActiveDispute,
+    /// Escrow is not in the funded status (`status != 1`).
+    NotFunded,
+    /// Escrow has a maturity lock that has not yet been reached.
+    MaturityNotReached,
 }
 
 // ---------------------------------------------------------------------------
@@ -5898,28 +5918,34 @@ impl StarfundEscrow {
         Self::get_persistent_investor_claimed(&env, investor)
     }
 
-    fn settleable_now(env: &Env) -> bool {
+    /// Single source of truth for settlement gating. Returns the first gate that blocks
+    /// settlement, in precedence order (pause, legal hold, dispute, funded status, maturity),
+    /// or `None` when `settle` would succeed on the current ledger.
+    fn settlement_blocked_reason(env: &Env) -> Option<SettlementBlockedReason> {
         // Check the operational circuit breaker first: mirrors the guard in
         // `settle` so that `is_settleable` and `get_settlement_readiness` are
         // authoritative pre-flight checks for external callers.
         if Self::paused_blocks(env, PauseEntry::Settlement) {
-            return false;
+            return Some(SettlementBlockedReason::SettlementPaused);
         }
         if Self::legal_hold_active(env) {
-        if Self::paused_blocks(env, PauseEntry::Settlement)
-            || Self::legal_hold_active(env)
-            || Self::is_dispute_active(env.clone())
-        {
-            return false;
+            return Some(SettlementBlockedReason::LegalHold);
+        }
+        if Self::is_dispute_active(env.clone()) {
+            return Some(SettlementBlockedReason::ActiveDispute);
         }
         let escrow = Self::get_escrow(env.clone());
         if escrow.status != 1 {
-            return false;
+            return Some(SettlementBlockedReason::NotFunded);
         }
         if escrow.maturity > 0 && env.ledger().timestamp() < escrow.maturity {
-            return false;
+            return Some(SettlementBlockedReason::MaturityNotReached);
         }
-        true
+        None
+    }
+
+    fn settleable_now(env: &Env) -> bool {
+        Self::settlement_blocked_reason(env).is_none()
     }
 
     /// Returns `true` when [`StarfundEscrow::settle`] would succeed for the current ledger state.
@@ -5954,13 +5980,15 @@ impl StarfundEscrow {
         let maturity_reached = escrow.maturity == 0 || env.ledger().timestamp() >= escrow.maturity;
 
         // Reuse the single-source-of-truth gate so this view cannot drift from `settle`.
-        let is_settleable = Self::settleable_now(&env);
+        let blocked_reason = Self::settlement_blocked_reason(&env);
+        let is_settleable = blocked_reason.is_none();
 
         SettlementReadiness {
             is_settleable,
             legal_hold_active,
             maturity_reached,
             ready_now: is_settleable,
+            blocked_reason,
         }
     }
 
