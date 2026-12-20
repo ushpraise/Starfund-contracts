@@ -1046,6 +1046,8 @@ pub enum EscrowError {
     LegalHoldClearDelayOverflow = 152,
     /// [`StarfundEscrow::request_clear_legal_hold`] called while no legal hold is active.
     LegalHoldNotActive = 153,
+    /// [`StarfundEscrow::raise_legal_hold_clear_delay`] did not strictly raise the delay.
+    LegalHoldClearDelayNotRaised = 305,
     /// Funding deadline has passed, new deposits are rejected.
     FundingDeadlinePassed = 164,
 
@@ -2913,10 +2915,9 @@ pub struct LegalHoldClearRequested {
     pub clearable_at: u64,
 }
 
-#[allow(dead_code)]
+/// Emitted by [`StarfundEscrow::raise_legal_hold_clear_delay`] when the legal-hold clear
+/// delay is monotonically raised. Carries the `invoice_id` and the old/new delay values.
 #[contractevent]
-/// NOTE: Defined but never emitted ΓÇö no `update_legal_hold_clear_delay` setter
-/// exists yet.  Marked as dead code; remove or wire up when the feature is added.
 pub struct LegalHoldClearDelayUpdated {
     #[topic]
     pub name: Symbol,
@@ -6798,6 +6799,53 @@ impl StarfundEscrow {
             clearable_at,
         }
         .publish(&env);
+    }
+
+    /// Raise the legal-hold clear delay. Governance-only, forward-only: the new delay must be
+    /// strictly greater than the current delay, so the clear window can only be lengthened.
+    ///
+    /// Pending clear requests keep the `clearable_at` they were scheduled with.
+    ///
+    /// # Authorization
+    /// Requires the signature of the current [`InvoiceEscrow::admin`].
+    /// Requires the current admin nonce to be supplied for replay protection.
+    ///
+    /// # Errors
+    /// - [`EscrowError::LegalHoldClearDelayNotRaised`] if `new_delay` is not strictly greater
+    ///   than the current delay.
+    /// - [`EscrowError::AdminNonceMismatch`] if `expected_nonce` does not match the current admin
+    ///   nonce.
+    ///
+    /// # Events
+    /// Emits [`LegalHoldClearDelayUpdated`] carrying `invoice_id`, the old delay, and the new delay.
+    ///
+    /// # Returns
+    /// The newly stored delay.
+    pub fn raise_legal_hold_clear_delay(env: Env, new_delay: u64, expected_nonce: u32) -> u64 {
+        let escrow = Self::load_escrow_require_admin(&env);
+        Self::consume_admin_nonce(&env, expected_nonce);
+
+        let old_delay = Self::get_legal_hold_clear_delay(env.clone());
+
+        ensure(
+            &env,
+            new_delay > old_delay,
+            EscrowError::LegalHoldClearDelayNotRaised,
+        );
+
+        env.storage()
+            .instance()
+            .set(&DataKey::LegalHoldClearDelay, &new_delay);
+
+        LegalHoldClearDelayUpdated {
+            name: symbol_short!("lh_dly"),
+            invoice_id: escrow.invoice_id,
+            old_delay,
+            new_delay,
+        }
+        .publish(&env);
+
+        new_delay
     }
 
     /// Enable or disable the investor allowlist gate.
