@@ -1129,6 +1129,9 @@ pub enum EscrowError {
     WithdrawFeeArithmeticOverflow = 216,
     /// Arithmetic underflow computing net SME payout at [`StarfundEscrow::withdraw`].
     WithdrawNetArithmeticUnderflow = 217,
+    /// Arithmetic underflow computing the remaining withdrawable amount (`funded_amount - released_amount`)
+    /// at [`StarfundEscrow::withdraw`]. Indicates released value exceeds funded value (corrupted state).
+    WithdrawRemainingArithmeticUnderflow = 305,
     /// [`StarfundEscrow::init`] rejected a `funding_deadline` at or after maturity.
     FundingDeadlineAtOrAfterMaturity = 218,
     /// [`StarfundEscrow::update_maturity`] set maturity less than 30 days after the funding deadline.
@@ -8661,6 +8664,7 @@ impl StarfundEscrow {
     /// - [`EscrowError::WithdrawalNotFunded`] ΓÇö escrow not in funded state.
     /// - [`EscrowError::InsufficientContractBalance`] ΓÇö contract holds less than `funded_amount`.
     /// - [`EscrowError::WithdrawFeeArithmeticOverflow`] ΓÇö `funded_amount * fee_bps` overflowed `i128`.
+    /// - [`EscrowError::WithdrawRemainingArithmeticUnderflow`] ΓÇö `funded_amount - released_amount` underflowed (corrupted state).
     /// - [`EscrowError::WithdrawNetArithmeticUnderflow`] ΓÇö `funded_amount - fee` underflowed (unreachable for in-range `fee_bps`).
     pub fn withdraw(env: Env) -> InvoiceEscrow {
         // Operational pause gate (read-only), before require_auth and orthogonal to legal hold.
@@ -8681,7 +8685,10 @@ impl StarfundEscrow {
             .instance()
             .get(&keys::released_amount())
             .unwrap_or(0);
-        let amount = escrow.funded_amount.checked_sub(released_amount).unwrap();
+        let amount = escrow
+            .funded_amount
+            .checked_sub(released_amount)
+            .unwrap_or_else(|| fail(&env, EscrowError::WithdrawRemainingArithmeticUnderflow));
         ensure(&env, amount > 0, EscrowError::NothingToWithdraw);
         let sme = escrow.sme_address.clone();
 
