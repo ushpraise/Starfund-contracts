@@ -8651,8 +8651,8 @@ impl StarfundEscrow {
     /// 3. Status == 1 (funded) check.
     /// 4. Contract balance sufficiency check ([`EscrowError::InsufficientContractBalance`]).
     /// 5. Checked fee/net computation.
-    /// 6. Status transition to 3, `DistributedPrincipal` update (by the full gross
-    ///    `funded_amount`), storage write.
+    /// 6. Status transition to 3, `ReleasedAmount` update (to `funded_amount`),
+    ///    `DistributedPrincipal` update (by the full gross `funded_amount`), storage write.
     /// 7. SEP-41 token transfers (fee ΓåÆ treasury, net ΓåÆ SME) with balance-delta verification.
     /// 8. Event emission ([`SmeWithdrew`], carrying `amount = sme_payout` and `fee`).
     ///
@@ -8737,6 +8737,14 @@ impl StarfundEscrow {
         // consistent regardless of how principal is split.
         escrow.status = 3;
         env.storage().instance().set(&DataKey::Escrow, &escrow);
+
+        // Withdraw releases the remainder, so cumulative released amount becomes `funded_amount`.
+        let new_released = released_amount
+            .checked_add(amount)
+            .unwrap_or_else(|| fail(&env, EscrowError::FundedAmountOverflow));
+        env.storage()
+            .instance()
+            .set(&keys::released_amount(), &new_released);
 
         let prev_distributed: i128 = env
             .storage()
