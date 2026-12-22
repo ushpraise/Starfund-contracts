@@ -186,6 +186,7 @@ fn withdraw_emits_event() {
             amount: TARGET,
             recipient: sme,
             fee: 0,
+            gross: TARGET,
         },
         "SmeWithdrew payload must carry the net payout"
     );
@@ -374,6 +375,7 @@ fn withdraw_event_reports_fee_and_net_from_shared_helper() {
             amount: expected_net,
             recipient: sme,
             fee: expected_fee,
+            gross: TARGET,
         }
         .to_xdr(&env, &contract_id)
     );
