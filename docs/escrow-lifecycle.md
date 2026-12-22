@@ -334,11 +334,22 @@ transitions (`2`, `3`, `4`), closure is tracked as a one-shot instance storage f
 
 ### Preconditions
 
-1. **Admin authorization:** Only the configured `InvoiceEscrow.admin` may call `close_escrow()`.
-2. **Initialized:** Both `DataKey::Escrow` and `DataKey::FundingToken` must exist.
-3. **Not already closed:** `EscrowClosed` must not already be set (one-shot).
-4. **Zero token balance:** The contract's funding-token balance must be `0`.
-5. **No active dispute:** `is_dispute_active()` must be `false`. Active disputes must first be
+1. **Not paused:** No operational pause may block the `Settlement` entrypoint family
+   (`EscrowError::PausedBlocksSettlement`, code `211`). This is the same pause gate `settle()`
+   uses, so incident response freezes closure together with settlement.
+2. **No legal hold:** No compliance hold may be active
+   (`EscrowError::LegalHoldBlocksSettlement`, code `120`). Closure is irreversible finalization,
+   so it is blocked by the hold exactly like `settle()`, `withdraw()`, and investor claims.
+3. **Admin authorization:** Only the configured `InvoiceEscrow.admin` may call `close_escrow()`.
+4. **Fresh admin nonce:** `expected_nonce` must equal the current `DataKey::AdminNonce`
+   (`EscrowError::AdminNonceMismatch`, code `257`, on stale, duplicate, or future values). The
+   nonce is consumed atomically with the closure writes, so a prepared close signature cannot
+   be replayed after any other admin action advanced the counter, and a rejected close never
+   burns a nonce.
+5. **Initialized:** Both `DataKey::Escrow` and `DataKey::FundingToken` must exist.
+6. **Not already closed:** `EscrowClosed` must not already be set (one-shot).
+7. **Zero token balance:** The contract's funding-token balance must be `0`.
+8. **No active dispute:** `is_dispute_active()` must be `false`. Active disputes must first be
    resolved via `close_dispute()` (or `set_dispute_active(false)`), which emits `DisputeClosedEvt`.
 
 ### Effects
@@ -386,7 +397,11 @@ See [ADR-008: Escrow Closure Finalization](adr/ADR-008-escrow-closure.md) for th
 
 ### `close_escrow`
 
-**Signature:** `pub fn close_escrow(env: Env)`
+**Signature:** `pub fn close_escrow(env: Env, expected_nonce: u32)`
+
+Finalizes the escrow after all balance and dispute obligations have settled. Blocked while an
+operational pause blocks the `Settlement` family or a compliance hold is active, and protected
+against replayed admin signatures by the admin nonce.
 
 Finalizes the escrow after all balance and dispute obligations have settled.
 

@@ -39,8 +39,9 @@
 //! ## Compliance hold (legal hold)
 //!
 //! An admin may set [`DataKey::LegalHold`] to block risk-bearing transitions until cleared:
-//! [`StarfundEscrow::settle`], SME [`StarfundEscrow::withdraw`], and
-//! [`StarfundEscrow::claim_investor_payout`]. **Clearing** requires the **current**
+//! [`StarfundEscrow::settle`], SME [`StarfundEscrow::withdraw`],
+//! [`StarfundEscrow::claim_investor_payout`], and the one-shot admin finalization
+//! [`StarfundEscrow::close_escrow`]. **Clearing** requires the **current**
 //! [`InvoiceEscrow::admin`] to call [`StarfundEscrow::set_legal_hold`] with `active = false`
 //! (or [`StarfundEscrow::clear_legal_hold`]). This contract does not embed a timelock or
 //! council multisig: production deployments **must** use a governed `admin` (multisig or
@@ -272,17 +273,40 @@ const CLOSE_METADATA_KEY: &str = "CloseMetadata";
 impl StarfundEscrow {
     /// Finalizes the escrow after all balance and dispute obligations have settled.
     ///
-    /// # Preconditions
-    /// - Only the current escrow admin may close.
-    /// - The escrow's funding-token balance must be zero.
-    /// - There must be no active dispute.
-    /// - The escrow must not already be closed.
+    /// Closure is the **least reversible** admin action: it permanently records that the
+    /// escrow reached its terminal disposition. It therefore carries the same guards as
+    /// [`StarfundEscrow::settle`], plus admin-nonce replay protection shared with every other
+    /// admin-gated entrypoint.
+    ///
+    /// # Preconditions (in guard order)
+    /// 1. No operational pause blocks the [`PauseEntry::Settlement`] family
+    ///    ([`EscrowError::PausedBlocksSettlement`]) — read-only check before auth.
+    /// 2. No compliance legal hold is active
+    ///    ([`EscrowError::LegalHoldBlocksSettlement`]) — read-only check before auth.
+    /// 3. Only the current escrow admin may close (`CloseError::NotInitialized` when the
+    ///    escrow is missing; admin authorization is enforced with `require_auth`).
+    /// 4. The escrow's funding-token balance must be zero (`CloseError::ActiveBalance`).
+    /// 5. There must be no active dispute (`CloseError::ActiveDispute`).
+    /// 6. The escrow must not already be closed (`CloseError::AlreadyClosed`).
+    /// 7. `expected_nonce` must equal the current [`DataKey::AdminNonce`]
+    ///    ([`EscrowError::AdminNonceMismatch`]); the nonce is consumed atomically with the
+    ///    closure writes so a stale/duplicate/future nonce cannot replay a prepared admin
+    ///    signature for this entrypoint.
     ///
     /// # Effects
     /// - Marks the escrow as closed (one-shot).
     /// - Stores [`CloseMetadata`].
     /// - Emits a [`CloseFinalizedEvt`].
-    pub fn close_escrow(env: Env) {
+    pub fn close_escrow(env: Env, expected_nonce: u32) {
+        // Operational pause gate (read-only), before require_auth — identical to `settle`.
+        guard_not_paused(
+            &env,
+            EscrowError::PausedBlocksSettlement,
+            PauseEntry::Settlement,
+        );
+        // Compliance legal-hold gate (read-only), before require_auth — identical to `settle`.
+        guard_not_legal_hold(&env, EscrowError::LegalHoldBlocksSettlement);
+
         let escrow: InvoiceEscrow = env
             .storage()
             .instance()
@@ -309,6 +333,11 @@ impl StarfundEscrow {
         if Self::is_dispute_active(env.clone()) {
             panic_with_error!(&env, CloseError::ActiveDispute);
         }
+
+        // Replay protection: consumed only after every precondition above has passed, so a
+        // rejected close never burns an admin nonce, and a replayed prepared signature for
+        // a previous close attempt fails here on the stale nonce.
+        Self::consume_admin_nonce(&env, expected_nonce);
 
         let metadata = CloseMetadata {
             admin: admin.clone(),

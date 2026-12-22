@@ -162,7 +162,7 @@ fn close_during_dispute_is_blocked() {
         &None);
     client.open_dispute(&admin);
 
-    let result = client.try_close_escrow();
+    let result = client.try_close_escrow(&0u32);
     match result {
         Err(Err(InvokeError::Contract(code))) => {
             assert_eq!(code, crate::CloseError::ActiveDispute as u32);
@@ -207,7 +207,7 @@ fn cancelled_escrow_cannot_close_until_refunds_clear_its_balance() {
     client.fund(&investor, &500i128);
     client.cancel_funding(&0u32);
 
-    let result = client.try_close_escrow();
+    let result = client.try_close_escrow(&0u32);
     match result {
         Err(Err(InvokeError::Contract(code))) => {
             assert_eq!(code, crate::CloseError::ActiveBalance as u32);
@@ -216,7 +216,7 @@ fn cancelled_escrow_cannot_close_until_refunds_clear_its_balance() {
     }
 
     client.refund(&investor);
-    client.close_escrow();
+    client.close_escrow(&0u32);
     assert!(client.get_closure_metadata().is_some());
 }
 
